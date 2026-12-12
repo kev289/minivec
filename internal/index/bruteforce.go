@@ -54,12 +54,15 @@ func (b *BruteForce) Search(query []float32, k int) ([]Result, error) {
 	if len(query) != b.dim {
 		return nil, vector.ErrDimMismatch
 	}
+	if k <= 0 {
+		return []Result{}, nil
+	}
 
 	n := len(b.entries)
-	results := make([]Result, n)
 
 	workers := runtime.NumCPU()
 	chunk := (n + workers - 1) / workers
+	heaps := make([]minHeap, workers)
 	errs := make([]error, workers)
 
 	var wg sync.WaitGroup
@@ -79,7 +82,7 @@ func (b *BruteForce) Search(query []float32, k int) ([]Result, error) {
 					errs[w] = err
 					return
 				}
-				results[i] = Result{ID: b.entries[i].id, Score: score}
+				heaps[w].offer(Result{ID: b.entries[i].id, Score: score}, k)
 			}
 		}()
 	}
@@ -91,8 +94,11 @@ func (b *BruteForce) Search(query []float32, k int) ([]Result, error) {
 		}
 	}
 
-	// El sort es lo lento, no las goroutines: ~1,15 ms de 1,42 ms (10k vec, dim 128).
-	// Sin sort son ~0,28 ms y con 16 hilos no mejora. Falta probar top-k con heap.
+	var results []Result
+	for _, h := range heaps {
+		results = append(results, h...)
+	}
+
 	slices.SortFunc(results, func(a, b Result) int {
 		return cmp.Compare(b.Score, a.Score)
 	})
