@@ -17,6 +17,7 @@ type BruteForce struct {
 	dim     int
 	entries []entry
 	pos     map[string]int
+	workers int 
 }
 
 var _ Index = (*BruteForce)(nil)
@@ -25,6 +26,7 @@ func NewBruteForce(dim int) *BruteForce {
 	return &BruteForce{
 		dim: dim,
 		pos: make(map[string]int),
+		workers: runtime.NumCPU(),
 	}
 }
 
@@ -50,6 +52,13 @@ func (b *BruteForce) Len() int {
 	return len(b.entries)
 }
 
+func (b *BruteForce) SetWorkers(n int) {
+	if n < 1 {
+		n = 1
+	}
+	b.workers = n
+}
+
 func (b *BruteForce) Search(query []float32, k int) ([]Result, error) {
 	if len(query) != b.dim {
 		return nil, vector.ErrDimMismatch
@@ -60,7 +69,7 @@ func (b *BruteForce) Search(query []float32, k int) ([]Result, error) {
 
 	n := len(b.entries)
 
-	workers := runtime.NumCPU()
+	workers := b.workers
 	chunk := (n + workers - 1) / workers
 	heaps := make([]minHeap, workers)
 	errs := make([]error, workers)
